@@ -1,0 +1,29 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Build / packaging output
+build/
+dist/
+deployment/
+*.app
+*.dmg
+
+# Local app data
+captures/
+sessions/
+*.sqlite3
+*.png
+!tests/fixtures/**/*.png
+
+# Private notes (plan, decision log)
+docs/
+
+# Secrets
+.env
+
+# macOS
+.DS_Store

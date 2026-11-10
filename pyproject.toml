@@ -1,0 +1,17 @@
+[project]
+name = "screen-scribe"
+version = "0.1.0"
+description = "Capture visible screen content and turn it into editable Markdown with local OCR."
+readme = "README.md"
+authors = [
+    { name = "Aron Kirui", email = "kirui_kirui@college.harvard.edu" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+screen-scribe = "screen_scribe:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
