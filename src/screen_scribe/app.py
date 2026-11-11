@@ -12,7 +12,7 @@ class MainWindow(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Screen Scribe")
-        self.resize(320, 140)
+        self.resize(480, 280)
 
         self.click_count = 0
 
