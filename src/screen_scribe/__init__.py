@@ -1,2 +1,6 @@
+import sys
+
 def main() -> None:
-    print("Hello from screen-scribe!")
+    from screen_scribe.app import run
+
+    sys.exit(run())

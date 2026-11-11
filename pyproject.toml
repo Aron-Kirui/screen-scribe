@@ -7,7 +7,9 @@ authors = [
     { name = "Aron Kirui", email = "kirui_kirui@college.harvard.edu" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pyside6>=6.12.0",
+]
 
 [project.scripts]
 screen-scribe = "screen_scribe:main"
