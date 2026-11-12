@@ -1,6 +1,9 @@
 import sys
+from datetime import datetime
+from pathlib import Path
 
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QRect, QTimer
+from PySide6.QtGui import QScreen
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -11,6 +14,10 @@ from PySide6.QtWidgets import (
 
 from screen_scribe.overlay import RegionSelector
 
+CAPTURE_DIR = Path("captures")
+# Give macOS time to remove the overlay from the screen before grabbing.
+GRAB_DELAY_MS = 150
+
 
 class MainWindow(QWidget):
     def __init__(self) -> None:
@@ -19,6 +26,8 @@ class MainWindow(QWidget):
         self.resize(480, 280)
 
         self.overlay: RegionSelector | None = None
+        self.pending_rect: QRect | None = None
+        self.pending_screen: QScreen | None = None
 
         self.status_label = QLabel("Ready")
         self.capture_button = QPushButton("Capture")
@@ -39,14 +48,35 @@ class MainWindow(QWidget):
         self.overlay.activateWindow()
 
     def on_region_selected(self, rect: QRect) -> None:
-        dpr = self.overlay.screen().devicePixelRatio()
+        screen = self.overlay.screen()
+        dpr = screen.devicePixelRatio()
         print(f"Logical  (points): x={rect.x()} y={rect.y()} w={rect.width()} h={rect.height()}")
         print(f"Device pixel ratio: {dpr}")
         print(
             f"Physical (pixels): x={round(rect.x() * dpr)} y={round(rect.y() * dpr)} "
             f"w={round(rect.width() * dpr)} h={round(rect.height() * dpr)}"
         )
-        self.status_label.setText(f"Selected {rect.width()}×{rect.height()} pt (DPR {dpr})")
+        # Main window stays hidden until after the grab so it can't appear in the shot.
+        self.pending_rect = rect
+        self.pending_screen = screen
+        QTimer.singleShot(GRAB_DELAY_MS, self.grab_region)
+
+    def grab_region(self) -> None:
+        rect, screen = self.pending_rect, self.pending_screen
+        # grabWindow wants coordinates relative to the screen (logical points);
+        # Qt scales to physical pixels itself.
+        local = rect.translated(-screen.geometry().topLeft())
+        pixmap = screen.grabWindow(0, local.x(), local.y(), local.width(), local.height())
+
+        CAPTURE_DIR.mkdir(exist_ok=True)
+        path = CAPTURE_DIR / f"capture-{datetime.now():%Y%m%d-%H%M%S}.png"
+        size = pixmap.size()
+        if pixmap.save(str(path)):
+            print(f"Saved {path} ({size.width()}×{size.height()} px)")
+            self.status_label.setText(f"Saved {path.name} ({size.width()}×{size.height()})")
+        else:
+            print(f"Failed to save {path}")
+            self.status_label.setText("Save failed")
         self.show()
 
     def on_selection_cancelled(self) -> None:
