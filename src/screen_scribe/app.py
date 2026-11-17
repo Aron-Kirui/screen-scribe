@@ -2,7 +2,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QTimer
+from PySide6.QtCore import QRect, QStandardPaths, QTimer
 from PySide6.QtGui import QScreen
 from PySide6.QtWidgets import (
     QApplication,
@@ -14,7 +14,12 @@ from PySide6.QtWidgets import (
 
 from screen_scribe.overlay import RegionSelector
 
-CAPTURE_DIR = Path("captures")
+# Absolute path: a .app launched from Finder has cwd "/", so a relative
+# "captures/" folder would not be writable there.
+CAPTURE_DIR = (
+    Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation))
+    / "Screen Scribe"
+)
 # Give macOS time to remove the overlay from the screen before grabbing.
 GRAB_DELAY_MS = 150
 
@@ -68,7 +73,7 @@ class MainWindow(QWidget):
         local = rect.translated(-screen.geometry().topLeft())
         pixmap = screen.grabWindow(0, local.x(), local.y(), local.width(), local.height())
 
-        CAPTURE_DIR.mkdir(exist_ok=True)
+        CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
         path = CAPTURE_DIR / f"capture-{datetime.now():%Y%m%d-%H%M%S}.png"
         size = pixmap.size()
         if pixmap.save(str(path)):
