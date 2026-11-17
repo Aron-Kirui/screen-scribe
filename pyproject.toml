@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "pyobjc-framework-cocoa>=13.0 ; sys_platform == 'darwin'",
     "pyside6>=6.12.0",
 ]
 

@@ -1,10 +1,12 @@
 from PySide6.QtCore import QPoint, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QWidget
+
+from screen_scribe.macos import OVERLAY_LEVEL, show_on_every_space
 
 
 class RegionSelector(QWidget):
-    """Translucent overlay over the primary screen; drag to select a rectangle."""
+    """Translucent overlay over the screen under the mouse; drag to select a rectangle."""
 
     region_selected = Signal(QRect)
     cancelled = Signal()
@@ -17,10 +19,18 @@ class RegionSelector(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        # Tool windows hide whenever their app is inactive. Started from the
+        # menu-bar menu, the browser is still the active app, so without this
+        # the overlay would vanish immediately.
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setCursor(Qt.CursorShape.CrossCursor)
 
-        # Cover the primary screen. Not showFullScreen(): on macOS that opens a new Space.
-        self.setGeometry(QGuiApplication.primaryScreen().geometry())
+        # Cover the screen the mouse is on (falls back to the primary screen).
+        # Not showFullScreen(): on macOS that opens a new Space.
+        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        self.setGeometry(screen.geometry())
+        # Appear on the current Space, even over a full-screen app.
+        show_on_every_space(self, OVERLAY_LEVEL)
 
         self.start: QPoint | None = None
         self.end: QPoint | None = None

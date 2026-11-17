@@ -16,7 +16,7 @@ exec_directory = .
 project_file = 
 
 # application icon
-icon = /Users/pngeno/Developer/screen-scribe/.venv/lib/python3.12/site-packages/PySide6/scripts/deploy_lib/pyside_icon.icns
+icon = icon.icns
 
 [python]
 
@@ -37,11 +37,11 @@ qml_files =
 excluded_qml_plugins = 
 
 # qt modules used. comma separated
-modules = 
+modules = Core,DBus,Gui
 
 # qt plugins used by the application. only relevant for desktop deployment
 # for qt plugins used in android application see [android][plugins]
-plugins = 
+plugins = accessiblebridge,egldeviceintegrations,generic,iconengines,imageformats,platforminputcontexts,platforms,platforms/darwin,platformthemes,wayland-decoration-client,wayland-graphics-integration-client,wayland-shell-integration,xcbglintegrations
 
 [android]
 
@@ -101,7 +101,7 @@ macos.permissions =
 mode = standalone
 
 # specify any extra nuitka arguments
-extra_args = --quiet --noinclude-qt-translations --macos-app-name="Screen Scribe" --macos-signed-app-name=dev.screenscribe.app
+extra_args = --quiet --noinclude-qt-translations --macos-app-name="Screen Scribe" --macos-signed-app-name=dev.screenscribe.app --macos-app-mode=ui-element
 
 [buildozer]
 

@@ -2,8 +2,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QStandardPaths, QTimer
-from PySide6.QtGui import QScreen
+from PySide6.QtCore import QRect, QStandardPaths, Qt, QTimer
+from PySide6.QtGui import QCursor, QGuiApplication, QScreen
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -12,7 +12,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from screen_scribe.macos import activate_app, make_accessory_app, show_on_every_space
 from screen_scribe.overlay import RegionSelector
+from screen_scribe.tray import create_tray
 
 # Absolute path: a .app launched from Finder has cwd "/", so a relative
 # "captures/" folder would not be writable there.
@@ -25,14 +27,25 @@ GRAB_DELAY_MS = 150
 
 
 class MainWindow(QWidget):
+    """Small floating panel. Shows on the current Space, even over full-screen apps."""
+
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Screen Scribe")
-        self.resize(480, 280)
+        # Tool = a small utility panel (NSPanel on macOS) that stays on top.
+        self.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
+        # Tool windows hide when the app loses focus by default; keep the panel
+        # visible while the user reads/scrolls in another app.
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
+        self.resize(280, 120)
+        show_on_every_space(self)
 
         self.overlay: RegionSelector | None = None
         self.pending_rect: QRect | None = None
         self.pending_screen: QScreen | None = None
+        # Restore the panel after a capture only if it was showing before
+        # (a capture started from the menu-bar icon keeps it hidden).
+        self.restore_panel = True
 
         self.status_label = QLabel("Ready")
         self.capture_button = QPushButton("Capture")
@@ -43,13 +56,36 @@ class MainWindow(QWidget):
 
         self.capture_button.clicked.connect(self.on_capture_clicked)
 
+    def show_panel(self) -> None:
+        """Show the panel on the current Space (menu bar → Show Panel)."""
+        if self.overlay is not None and self.overlay.isVisible():
+            return  # mid-capture: keep the panel hidden
+        if self.pending_rect is not None:
+            return  # waiting to grab: keep the panel hidden
+        self.move_to_mouse_screen()
+        activate_app()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def move_to_mouse_screen(self) -> None:
+        """Put the panel near the top-right of the screen the mouse is on."""
+        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        if self.screen() is screen and self.isVisible():
+            return  # already there: leave it where the user dragged it
+        area = screen.availableGeometry()
+        self.move(area.right() - self.width() - 24, area.top() + 24)
+
     def on_capture_clicked(self) -> None:
+        self.restore_panel = self.isVisible()
         self.hide()
         # Keep a reference, otherwise Python garbage-collects the overlay.
         self.overlay = RegionSelector()
         self.overlay.region_selected.connect(self.on_region_selected)
         self.overlay.cancelled.connect(self.on_selection_cancelled)
+        activate_app()  # from the menu-bar menu, the browser is still active
         self.overlay.show()
+        self.overlay.raise_()
         self.overlay.activateWindow()
 
     def on_region_selected(self, rect: QRect) -> None:
@@ -68,6 +104,7 @@ class MainWindow(QWidget):
 
     def grab_region(self) -> None:
         rect, screen = self.pending_rect, self.pending_screen
+        self.pending_rect = self.pending_screen = None
         # grabWindow wants coordinates relative to the screen (logical points);
         # Qt scales to physical pixels itself.
         local = rect.translated(-screen.geometry().topLeft())
@@ -82,16 +119,24 @@ class MainWindow(QWidget):
         else:
             print(f"Failed to save {path}")
             self.status_label.setText("Save failed")
-        self.show()
+        if self.restore_panel:
+            self.show()
 
     def on_selection_cancelled(self) -> None:
         print("Selection cancelled")
         self.status_label.setText("Cancelled")
-        self.show()
+        if self.restore_panel:
+            self.show()
 
 
 def run() -> int:
     app = QApplication(sys.argv)
+    # No Dock icon: a Dock ("regular") app can't show windows over other apps'
+    # full-screen Spaces. The app lives in the menu bar instead.
+    make_accessory_app()
+    # Closing the panel keeps the app running; the menu-bar icon brings it back.
+    app.setQuitOnLastWindowClosed(False)
     window = MainWindow()
+    window.tray = create_tray(window)  # keep a reference
     window.show()
     return app.exec()
