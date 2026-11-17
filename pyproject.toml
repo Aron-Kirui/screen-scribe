@@ -17,3 +17,8 @@ screen-scribe = "screen_scribe:main"
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "nuitka==4.1.1",
+]
