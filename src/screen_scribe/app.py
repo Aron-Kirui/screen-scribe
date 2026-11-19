@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from screen_scribe import ocr
 from screen_scribe.macos import activate_app, make_accessory_app, show_on_every_space
 from screen_scribe.overlay import RegionSelector
 from screen_scribe.tray import create_tray
@@ -24,6 +25,9 @@ CAPTURE_DIR = (
 )
 # Give macOS time to remove the overlay from the screen before grabbing.
 GRAB_DELAY_MS = 150
+# Enlarge non-Retina captures before Tesseract OCR (text is too small at 1×).
+# Apple Vision ignores this.
+OCR_SCALE_NON_RETINA = 2.0
 
 
 class MainWindow(QWidget):
@@ -48,6 +52,7 @@ class MainWindow(QWidget):
         self.restore_panel = True
 
         self.status_label = QLabel("Ready")
+        self.status_label.setWordWrap(True)
         self.capture_button = QPushButton("Capture")
 
         layout = QVBoxLayout(self)
@@ -113,14 +118,41 @@ class MainWindow(QWidget):
         CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
         path = CAPTURE_DIR / f"capture-{datetime.now():%Y%m%d-%H%M%S}.png"
         size = pixmap.size()
-        if pixmap.save(str(path)):
+        saved = pixmap.save(str(path))
+        if saved:
             print(f"Saved {path} ({size.width()}×{size.height()} px)")
-            self.status_label.setText(f"Saved {path.name} ({size.width()}×{size.height()})")
+            self.status_label.setText(f"Saved {path.name} — reading text…")
         else:
             print(f"Failed to save {path}")
             self.status_label.setText("Save failed")
         if self.restore_panel:
             self.show()
+        if saved:
+            scale = 1.0 if screen.devicePixelRatio() >= 2 else OCR_SCALE_NON_RETINA
+            self.run_ocr(path, scale)
+
+    def run_ocr(self, path: Path, scale: float) -> None:
+        # Runs on the UI thread for now, so the app freezes while OCR works.
+        # Sprint 6 moves this to a background thread.
+        QApplication.processEvents()  # paint "reading text…" before blocking
+        try:
+            result = ocr.ocr_image(path, scale=scale)  # Vision, else Tesseract
+        except ocr.OcrError as error:  # no engine worked (e.g. Tesseract missing)
+            print(f"OCR failed: {error}")
+            self.status_label.setText(f"OCR failed: {error}")
+            return
+        # Dev only: the recognised text may be private; later it is shown in
+        # the app, never written to logs.
+        print(f"----- OCR text ({path.name}, {result.engine}) -----")
+        print(result.text)
+        print("-----")
+        conf = (
+            f" · {result.mean_confidence:.0f}% conf" if result.mean_confidence is not None else ""
+        )
+        self.status_label.setText(
+            f"{path.name}\nOCR ({result.engine}): {result.word_count} words"
+            f"{conf} · {result.seconds:.1f}s"
+        )
 
     def on_selection_cancelled(self) -> None:
         print("Selection cancelled")
