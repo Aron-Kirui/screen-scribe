@@ -10,6 +10,7 @@ Try it on any PNG:
     uv run python -m screen_scribe.ocr path/to/capture.png [--engine vision|tesseract] [--scale 2]
 """
 
+import os
 import shutil
 import statistics
 import sys
@@ -212,6 +213,16 @@ def lines_to_text(lines: list[Line]) -> str:
 
 
 def default_engines() -> list[OcrEngine]:
+    """Vision then Tesseract on macOS; Tesseract elsewhere.
+
+    SCREEN_SCRIBE_OCR_ENGINE=vision|tesseract forces one engine (handy for
+    testing, e.g. the slower Tesseract to see the UI stay responsive).
+    """
+    forced = os.environ.get("SCREEN_SCRIBE_OCR_ENGINE", "").strip().lower()
+    if forced == "tesseract":
+        return [TesseractEngine()]
+    if forced == "vision":
+        return [VisionEngine()]
     if sys.platform == "darwin":
         return [VisionEngine(), TesseractEngine()]
     return [TesseractEngine()]
