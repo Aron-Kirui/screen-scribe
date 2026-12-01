@@ -1,3 +1,4 @@
+import signal
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +17,7 @@ from screen_scribe import ocr
 from screen_scribe.macos import activate_app, make_accessory_app, show_on_every_space
 from screen_scribe.overlay import RegionSelector
 from screen_scribe.tray import create_tray
+from screen_scribe.workers import OcrJob, OcrService
 
 # Absolute path: a .app launched from Finder has cwd "/", so a relative
 # "captures/" folder would not be writable there.
@@ -60,6 +62,12 @@ class MainWindow(QWidget):
         layout.addWidget(self.capture_button)
 
         self.capture_button.clicked.connect(self.on_capture_clicked)
+
+        # OCR runs on its own thread (see workers.py); results come back as
+        # signals delivered in this (main) thread.
+        self.ocr_service = OcrService(self)
+        self.ocr_service.finished.connect(self.on_ocr_finished)
+        self.ocr_service.failed.connect(self.on_ocr_failed)
 
     def show_panel(self) -> None:
         """Show the panel on the current Space (menu bar → Show Panel)."""
@@ -129,30 +137,39 @@ class MainWindow(QWidget):
             self.show()
         if saved:
             scale = 1.0 if screen.devicePixelRatio() >= 2 else OCR_SCALE_NON_RETINA
-            self.run_ocr(path, scale)
+            # Hand the job to the OCR thread and return at once: the UI keeps
+            # running (drag the panel, start another capture) while it works.
+            self.ocr_service.submit(path, scale)
+            self.status_label.setText(f"{path.name}\nReading text…{self.queued_note()}")
 
-    def run_ocr(self, path: Path, scale: float) -> None:
-        # Runs on the UI thread for now, so the app freezes while OCR works.
-        # Sprint 6 moves this to a background thread.
-        QApplication.processEvents()  # paint "reading text…" before blocking
-        try:
-            result = ocr.ocr_image(path, scale=scale)  # Vision, else Tesseract
-        except ocr.OcrError as error:  # no engine worked (e.g. Tesseract missing)
-            print(f"OCR failed: {error}")
-            self.status_label.setText(f"OCR failed: {error}")
-            return
+    def queued_note(self) -> str:
+        waiting = self.ocr_service.pending - 1  # minus the one being read now
+        return f" ({waiting} more waiting)" if waiting > 0 else ""
+
+    # These two run in the main thread (queued back from the OCR thread),
+    # so touching widgets here is safe.
+
+    def on_ocr_finished(self, job: OcrJob, result: ocr.OcrResult) -> None:
         # Dev only: the recognised text may be private; later it is shown in
         # the app, never written to logs.
-        print(f"----- OCR text ({path.name}, {result.engine}) -----")
+        print(f"----- OCR text #{job.job_id} ({job.path.name}, {result.engine}) -----")
         print(result.text)
         print("-----")
         conf = (
             f" · {result.mean_confidence:.0f}% conf" if result.mean_confidence is not None else ""
         )
         self.status_label.setText(
-            f"{path.name}\nOCR ({result.engine}): {result.word_count} words"
-            f"{conf} · {result.seconds:.1f}s"
+            f"{job.path.name}\nOCR ({result.engine}): {result.word_count} words"
+            f"{conf} · {result.seconds:.1f}s{self.queued_note_after()}"
         )
+
+    def on_ocr_failed(self, job: OcrJob, message: str) -> None:
+        print(f"OCR #{job.job_id} failed: {message}")
+        self.status_label.setText(f"{job.path.name}\nOCR failed: {message}")
+
+    def queued_note_after(self) -> str:
+        waiting = self.ocr_service.pending
+        return f"\n{waiting} more reading…" if waiting > 0 else ""
 
     def on_selection_cancelled(self) -> None:
         print("Selection cancelled")
@@ -170,5 +187,23 @@ def run() -> int:
     app.setQuitOnLastWindowClosed(False)
     window = MainWindow()
     window.tray = create_tray(window)  # keep a reference
+    # "Join" the OCR thread before Python tears objects down.
+    app.aboutToQuit.connect(window.ocr_service.shutdown)
+    quit_on_terminal_signals(app)
     window.show()
     return app.exec()
+
+
+def quit_on_terminal_signals(app: QApplication) -> None:
+    """Make Ctrl+C (SIGINT) and `kill` (SIGTERM) quit cleanly.
+
+    Python only runs signal handlers when the interpreter gets control, and
+    while Qt's event loop sits in native code it never does, so Ctrl+C would
+    be ignored. A timer that fires every 200 ms gives Python that chance.
+    app.quit() then goes through aboutToQuit, so the OCR thread is joined.
+    """
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: app.quit())
+    timer = QTimer(app)  # parented to app: lives as long as the app
+    timer.timeout.connect(lambda: None)
+    timer.start(200)
