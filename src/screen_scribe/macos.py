@@ -25,6 +25,7 @@ if sys.platform == "darwin":
         NSStatusWindowLevel,
         NSWindowCollectionBehaviorCanJoinAllSpaces,
         NSWindowCollectionBehaviorFullScreenAuxiliary,
+        NSWindowCollectionBehaviorMoveToActiveSpace,
     )
 
     PANEL_LEVEL = NSFloatingWindowLevel  # above normal windows
@@ -47,6 +48,23 @@ def show_on_every_space(widget: QWidget, level: int = PANEL_LEVEL) -> None:
     window = view.window()
     window.setCollectionBehavior_(
         NSWindowCollectionBehaviorCanJoinAllSpaces
+        | NSWindowCollectionBehaviorFullScreenAuxiliary
+    )
+    window.setLevel_(level)
+
+
+def show_on_active_space(widget: QWidget, level: int = PANEL_LEVEL) -> None:
+    """Like show_on_every_space, but the window doesn't follow you around.
+
+    It opens on the Space you're on (including a full-screen app's) and stays
+    there. For windows you work in, like the review window, rather than a
+    floating control panel. Call before the first show().
+    """
+    if sys.platform != "darwin" or QGuiApplication.platformName() != "cocoa":
+        return
+    window = objc.objc_object(c_void_p=int(widget.winId())).window()
+    window.setCollectionBehavior_(
+        NSWindowCollectionBehaviorMoveToActiveSpace
         | NSWindowCollectionBehaviorFullScreenAuxiliary
     )
     window.setLevel_(level)

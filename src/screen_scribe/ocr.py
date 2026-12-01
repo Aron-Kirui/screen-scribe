@@ -52,7 +52,7 @@ class OcrEngine(Protocol):
     def recognize(self, path: Path, scale: float) -> list[Line]: ...
 
 
-# --- Apple Vision ------------------------------------------------------------
+# Apple Vision
 
 
 class VisionEngine:
@@ -102,7 +102,7 @@ class VisionEngine:
         return lines
 
 
-# --- Tesseract ---------------------------------------------------------------
+# Tesseract
 
 # A .app opened from Finder doesn't get Homebrew's folders on PATH, so also
 # look in the usual install locations.
@@ -175,41 +175,100 @@ class TesseractEngine:
         return tesseract_data_to_lines(data, width, height)
 
 
-# --- Lines → text ------------------------------------------------------------
+# Lines → text
 
 
-def lines_to_text(lines: list[Line]) -> str:
+def group_rows(lines: list[Line]) -> list[Line]:
+    """Merge pieces of the same screen line into one Line (pure, testable).
+
+    Vision sometimes returns one visual line as several pieces (e.g. a
+    keyword or a comment in another colour). Pieces whose vertical centres
+    are within half a line height belong to the same row; they're joined left
+    to right, with as many spaces as the horizontal gap is wide.
+    """
+    if not lines:
+        return []
+    line_height = statistics.median(line.height for line in lines)
+    char_width = statistics.median(line.width / len(line.text) for line in lines if line.text)
+
+    rows: list[list[Line]] = []
+    for line in sorted(lines, key=lambda line: line.y + line.height / 2):
+        center = line.y + line.height / 2
+        if rows:
+            row = rows[-1]
+            row_center = statistics.mean(piece.y + piece.height / 2 for piece in row)
+            if abs(center - row_center) < line_height / 2:
+                row.append(line)
+                continue
+        rows.append([line])
+
+    merged = []
+    for row in rows:
+        row.sort(key=lambda piece: piece.x)
+        text = row[0].text
+        for left, right in zip(row, row[1:]):
+            gap = right.x - (left.x + left.width)
+            spaces = max(1, round(gap / char_width)) if char_width else 1
+            text += " " * spaces + right.text
+        top = min(piece.y for piece in row)
+        bottom = max(piece.y + piece.height for piece in row)
+        right_edge = max(piece.x + piece.width for piece in row)
+        confs = [piece.confidence for piece in row if piece.confidence is not None]
+        merged.append(
+            Line(
+                text=text,
+                x=row[0].x,
+                y=top,
+                width=right_edge - row[0].x,
+                height=bottom - top,
+                confidence=sum(confs) / len(confs) if confs else None,
+            )
+        )
+    return merged
+
+
+def lines_to_text(lines: list[Line], keep_blank_lines: bool = False) -> str:
     """Rebuild text from positioned lines (pure function, testable).
 
-    - Reading order: top to bottom (lines whose tops are within half a line
-      height count as the same row, then left to right).
-    - Blank line where the vertical gap is clearly bigger than normal.
-    - Indentation from each line's left edge, in character widths, so code
+    - Pieces on the same screen row are joined into one line (group_rows).
+    - Rows top to bottom.
+    - Blank lines where the vertical gap is clearly bigger than normal:
+      keep_blank_lines=False → at most one (paragraph break);
+      keep_blank_lines=True  → as many as fit in the gap (for code, e.g. the
+      two blank lines between Python functions).
+    - Indentation from each row's left edge, in character widths, so code
       keeps its structure. Tiny offsets (< 2 characters) are ignored.
     """
     if not lines:
         return ""
     line_height = statistics.median(line.height for line in lines)
-    rows = sorted(lines, key=lambda line: (round(line.y / (line_height / 2)), line.x))
+    char_width = statistics.median(line.width / len(line.text) for line in lines if line.text)
+    rows = group_rows(lines)
+    left_edge = min(row.x for row in rows)
 
-    char_width = statistics.median(line.width / len(line.text) for line in rows if line.text)
-    left_edge = min(line.x for line in rows)
+    gaps = [b.y - (a.y + a.height) for a, b in zip(rows, rows[1:])]
+    positive = [gap for gap in gaps if gap > 0]
+    normal_gap = statistics.median(positive) if positive else 0.0
+    pitch = line_height + normal_gap  # distance from one line to the next
 
     out: list[str] = []
     previous_bottom = None
-    for line in rows:
+    for row in rows:
         if previous_bottom is not None:
-            gap = line.y - previous_bottom
-            if gap > 0.9 * line_height:
+            gap = row.y - previous_bottom
+            if keep_blank_lines:
+                blanks = round((gap - normal_gap) / pitch) if pitch else 0
+                out.extend([""] * max(0, min(blanks, 3)))
+            elif gap > 0.9 * line_height:
                 out.append("")
-        indent = round((line.x - left_edge) / char_width) if char_width else 0
+        indent = round((row.x - left_edge) / char_width) if char_width else 0
         out.append(" " * indent if indent >= 2 else "")
-        out[-1] += line.text
-        previous_bottom = line.y + line.height
+        out[-1] += row.text
+        previous_bottom = row.y + row.height
     return "\n".join(out)
 
 
-# --- Public API --------------------------------------------------------------
+# Public API
 
 
 def default_engines() -> list[OcrEngine]:
