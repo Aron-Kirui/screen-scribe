@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from screen_scribe import ocr
 from screen_scribe.macos import activate_app, make_accessory_app, show_on_every_space
 from screen_scribe.overlay import RegionSelector
+from screen_scribe.review import ReviewWindow
 from screen_scribe.tray import create_tray
 from screen_scribe.workers import OcrJob, OcrService
 
@@ -65,6 +66,7 @@ class MainWindow(QWidget):
 
         # OCR runs on its own thread (see workers.py); results come back as
         # signals delivered in this (main) thread.
+        self.reviews: list[ReviewWindow] = []  # open review windows
         self.ocr_service = OcrService(self)
         self.ocr_service.finished.connect(self.on_ocr_finished)
         self.ocr_service.failed.connect(self.on_ocr_failed)
@@ -150,11 +152,10 @@ class MainWindow(QWidget):
     # so touching widgets here is safe.
 
     def on_ocr_finished(self, job: OcrJob, result: ocr.OcrResult) -> None:
-        # Dev only: the recognised text may be private; later it is shown in
-        # the app, never written to logs.
-        print(f"----- OCR text #{job.job_id} ({job.path.name}, {result.engine}) -----")
-        print(result.text)
-        print("-----")
+        # The text itself is shown only in the review window, never printed
+        # or logged: captures may contain private content.
+        print(f"OCR #{job.job_id} done ({job.path.name}, {result.engine}, {result.word_count} words)")
+        self.open_review(job.path, result)
         conf = (
             f" · {result.mean_confidence:.0f}% conf" if result.mean_confidence is not None else ""
         )
@@ -162,6 +163,14 @@ class MainWindow(QWidget):
             f"{job.path.name}\nOCR ({result.engine}): {result.word_count} words"
             f"{conf} · {result.seconds:.1f}s{self.queued_note_after()}"
         )
+
+    def open_review(self, path: Path, result: ocr.OcrResult) -> None:
+        review = ReviewWindow(path, result)
+        # Keep a reference while it's open (Python would garbage-collect it);
+        # drop it when the window closes (WA_DeleteOnClose → destroyed).
+        self.reviews.append(review)
+        review.destroyed.connect(lambda: self.reviews.remove(review))
+        review.present()
 
     def on_ocr_failed(self, job: OcrJob, message: str) -> None:
         print(f"OCR #{job.job_id} failed: {message}")
