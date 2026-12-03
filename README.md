@@ -1,8 +1,9 @@
 # Screen Scribe
 
-Screen Scribe is a menu-bar app for macOS. You drag over any part of your screen (a web page, a PDF, a video, code in someone else's slides) and it turns the text there into Markdown you can edit and save. Take several captures in a row and they're saved together as one `.md` file.
+Screen Scribe is a menu-bar app for macOS. You drag over any part of your screen (a web page, a PDF, a video, code in someone else's slides) and it turns the text there into Markdown you can edit and save.
+Several captures taken in a row are saved together as one `.md` file.
 
-- **Private:** text recognition (OCR) runs on your Mac with Apple's built-in Vision framework. Nothing is uploaded, and there's no account or API key.
+- **Private:** the text is read on your own Mac by Apple's built-in text recognition. Your screenshots and text never leave your computer, and you don't need an account.
 - **Works over full-screen apps:** capture from a full-screen browser tab or video without leaving it.
 - **Code-aware:** each capture can be read as **Auto** (paragraphs, lists and code blocks detected for you), **Text**, or **Code** (kept exactly as laid out, indentation included).
 - **No screenshots kept:** images exist only while a session is open and are deleted when you save, discard or quit. Only the `.md` file you save is kept.
@@ -65,7 +66,7 @@ If a capture comes out as only your wallpaper or a blank area, the permission is
    - **Discard Session** throws the session away.
 
 **The toolbar** floats over every app, including full-screen ones:
-- **⠿** drag it anywhere (by the dots or any empty part); it remembers the spot.
+- **⠿** drag it anywhere (by the dots or any empty part). It stays where you leave it, even after a restart.
 - **Capture** starts a capture. The toolbar hides while you select and fades back afterwards.
 - **Session** (with the number of captures) opens the session window.
 - **Status:** *Ready*, *Reading…* while text is being recognised, *Captured* for a moment when it's done, or *OCR failed* (open the session to see which capture).
