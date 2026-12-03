@@ -56,7 +56,7 @@ If a capture comes out as only your wallpaper or a blank area, the permission is
 
 ## Use
 
-1. Menu-bar icon → **Capture Region** (or **Show Panel** → **Capture**). Drag over the text you want. **Esc** cancels.
+1. Menu-bar icon → **Capture Region** (or **Show Panel** → **Capture**). Drag over the text you want. Press **Esc** (or just click without dragging) to cancel.
 2. The **session window** opens with the text as Markdown. Choose a **Format** for this capture (Auto, Text or Code) and fix anything OCR got wrong.
 3. Keep capturing: each capture is added to the list on the left. Click one to edit it; **Delete Capture** removes it.
 4. When you're done:
@@ -142,7 +142,7 @@ sh packaging/build.sh
 sh packaging/make_dmg.sh      # → packaging/Screen-Scribe-<version>.dmg
 ```
 
-The version comes from `pyproject.toml`; keep `--macos-app-version` in `packaging/pysidedeploy.spec` the same. Test the `.dmg` on your own Mac, then attach it to a GitHub release for the version tag, for example with `gh release create v0.1.0 packaging/Screen-Scribe-0.1.0.dmg`.
+The version comes from `pyproject.toml`; keep `--macos-app-version` in `packaging/pysidedeploy.spec` the same. Test the `.dmg` on your own Mac, push a version tag (`git tag -a v0.1.0 -m "…" && git push origin v0.1.0`), then publish a release for it with the `.dmg` attached. Either use GitHub's website (repository → **Releases** → **Draft a new release** → choose the tag → drag the `.dmg` in → **Publish release**), or the GitHub CLI: `gh release create v0.1.0 packaging/Screen-Scribe-0.1.0.dmg`.
 
 ### Project layout
 
@@ -167,3 +167,9 @@ tests/          pytest tests
 - Extra spaces inside one OCR piece collapse to one; a line with a single character can be dropped.
 - Two-column layouts are merged row by row.
 - Auto format guesses code blocks from patterns. When it guesses wrong, switch to Code or Text.
+
+## License
+
+Screen Scribe is released under the [MIT License](LICENSE): you may use, copy, change and share it, including in your own projects, as long as you keep the copyright and license notice.
+
+The packaged app also contains third-party software under its own licenses, notably [Qt for Python / PySide6](https://doc.qt.io/qtforpython-6/licenses.html) (LGPLv3), [PyObjC](https://github.com/ronaldoussoren/pyobjc) (MIT) and the Python runtime ([PSF License](https://docs.python.org/3/license.html)).

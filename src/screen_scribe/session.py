@@ -12,10 +12,6 @@ when the session ends (saved, discarded, or the app quits), when a capture
 is deleted, and, for leftovers after a crash, at the next start.
 """
 
-is that fine:App version: the app now reports version 0.1.0 instead of 1.0.  Swap in your GitHub noreply address if you'd rather keep it private. yes i want to keep it private. The download link only works for people who can see the repo. If the repo stays private, friends can't open the Releases page. Send them the .dmg another way, such as AirDrop or Google Drive. what if i make the repo public after all is done? yes i want to allow it. There's no license file. Without one, other people legally can't reuse the code. MIT is the usual choice if you want to allow that.
-
-Also when i press esc button when in capture mode, it should cancel the capture, just like normal screenshots work. 
-
 
 import os
 import tempfile

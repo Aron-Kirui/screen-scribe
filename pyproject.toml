@@ -4,8 +4,10 @@ version = "0.1.0"
 description = "Capture visible screen content and turn it into editable Markdown with local OCR."
 readme = "README.md"
 authors = [
-    { name = "Aron Kirui", email = "kirui_kirui@college.harvard.edu" }
+    { name = "Aron Kirui", email = "148681835+Aron-Kirui@users.noreply.github.com" }
 ]
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "pyobjc-framework-cocoa>=13.0 ; sys_platform == 'darwin'",
