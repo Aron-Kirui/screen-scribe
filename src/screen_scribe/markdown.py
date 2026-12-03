@@ -99,6 +99,49 @@ def ocr_to_markdown(text: str, captured_at: datetime | None = None, mode: str = 
     return header + "\n\n".join(parts) + "\n"
 
 
+def combine_session(started_at: datetime, sections: list[tuple[datetime, str]]) -> str:
+    """One document for a session: a title, then one section per capture.
+
+    `sections` are (captured_at, markdown) in capture order. Empty captures
+    (nothing read, or text deleted) are left out; numbering follows the
+    sections that are kept. Headings inside a capture move one level down
+    so they sit under that capture's "## Capture N" heading.
+    """
+    parts = [f"# Session {started_at:%Y-%m-%d %H:%M}"]
+    number = 0
+    for captured_at, body in sections:
+        body = body.strip("\n")
+        if not body.strip():
+            continue
+        number += 1
+        parts.append(f"## Capture {number} ({captured_at:%H:%M})")
+        parts.append(demote_headings(body))
+    return "\n\n".join(parts) + "\n"
+
+
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+HEADING_RE = re.compile(r"^(#{1,5})(\s)")
+
+
+def demote_headings(text: str) -> str:
+    """Add one # to each Markdown heading, except inside code fences
+    (a "# comment" in Python code is not a heading)."""
+    out, open_fence = [], None
+    for line in text.splitlines():
+        fence_match = FENCE_RE.match(line)
+        if open_fence is None and fence_match:
+            open_fence = fence_match[1]
+        elif open_fence is not None and fence_match:
+            run = fence_match[1]
+            # A fence closes only with the same character, at least as long.
+            if run[0] == open_fence[0] and len(run) >= len(open_fence) and not line.strip()[len(run):]:
+                open_fence = None
+        elif open_fence is None:
+            line = HEADING_RE.sub(r"#\1\2", line)
+        out.append(line)
+    return "\n".join(out)
+
+
 def fence(code: str) -> str:
     """Wrap code in a fence, keeping its layout (common indentation removed).
 

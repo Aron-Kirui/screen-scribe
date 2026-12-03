@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 
 def _menu_bar_icon() -> QIcon:
@@ -33,7 +33,7 @@ def _menu_bar_icon() -> QIcon:
 
 
 def create_tray(window) -> QSystemTrayIcon:
-    """Menu-bar icon with Show panel / Capture region / Quit."""
+    """Menu-bar icon with Show Panel / Capture Region / Show Session / Quit."""
     tray = QSystemTrayIcon(_menu_bar_icon(), window)
     tray.setToolTip("Screen Scribe")
 
@@ -42,12 +42,15 @@ def create_tray(window) -> QSystemTrayIcon:
     show_action.triggered.connect(window.show_panel)
     capture_action = QAction("Capture Region", menu)
     capture_action.triggered.connect(window.on_capture_clicked)
+    session_action = QAction("Show Session", menu)
+    session_action.triggered.connect(window.show_session)
     quit_action = QAction("Quit Screen Scribe", menu)
     quit_action.setShortcut("Ctrl+Q")  # shown as ⌘Q on macOS
-    quit_action.triggered.connect(QApplication.quit)
+    quit_action.triggered.connect(window.confirm_quit)  # asks if the session is unsaved
 
     menu.addAction(show_action)
     menu.addAction(capture_action)
+    menu.addAction(session_action)
     menu.addSeparator()
     menu.addAction(quit_action)
     tray.setContextMenu(menu)  # on macOS, clicking the icon opens this menu
