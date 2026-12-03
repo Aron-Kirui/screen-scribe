@@ -1,12 +1,14 @@
 """Menu-bar icon (QSystemTrayIcon = an NSStatusItem on macOS)."""
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+from screen_scribe.icons import draw_menu_bar_glyph
 
 
 def _menu_bar_icon() -> QIcon:
-    """A selection-frame glyph with text lines, drawn in code (no image file).
+    """The Screen Scribe glyph (brackets + 2 bold lines), drawn in code.
 
     Drawn black on transparent and marked as a mask ("template image"), so
     macOS recolours it for light/dark menu bars.
@@ -16,17 +18,9 @@ def _menu_bar_icon() -> QIcon:
         size = 18 * scale
         pixmap = QPixmap(size, size)
         pixmap.fill(Qt.GlobalColor.transparent)
-        p = QPainter(pixmap)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.scale(scale, scale)
-        pen = QPen(QColor("black"), 1.5)
-        pen.setDashPattern([2, 1.5])
-        p.setPen(pen)
-        p.drawRoundedRect(QRectF(2, 2, 14, 14), 2, 2)  # dashed selection frame
-        p.setPen(QPen(QColor("black"), 1.5))
-        for y, w in ((6.5, 8), (9.5, 8), (12.5, 5)):  # "text" lines
-            p.drawLine(5, int(y), 5 + w, int(y))
-        p.end()
+        painter = QPainter(pixmap)
+        draw_menu_bar_glyph(painter, size)
+        painter.end()
         icon.addPixmap(pixmap)
     icon.setIsMask(True)
     return icon

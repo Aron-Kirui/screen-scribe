@@ -39,7 +39,7 @@ Only do this for a copy you got from someone you trust.
 
 ### Find it in the menu bar
 
-Screen Scribe has **no Dock icon**. At launch it shows only a small panel with a **Capture** button, and closing that panel doesn't quit the app. Look for its icon (a dashed square with lines of text) at the top right of your screen, in the menu bar.
+Screen Scribe has **no Dock icon**. At launch it shows a small floating **toolbar** (see [Use](#use)); closing the toolbar doesn't quit the app. Look for its icon (a dashed square with lines of text) at the top right of your screen, in the menu bar.
 
 Can't see it?
 - On a MacBook with a camera notch, icons can be hidden behind the notch when the menu bar is full. Quit a few other menu-bar apps, or hold ⌘ and drag icons to make room.
@@ -56,7 +56,7 @@ If a capture comes out as only your wallpaper or a blank area, the permission is
 
 ## Use
 
-1. Menu-bar icon → **Capture Region** (or **Show Panel** → **Capture**). Drag over the text you want. Press **Esc** (or just click without dragging) to cancel.
+1. Click **Capture** on the toolbar (or menu-bar icon → **Capture Region**). Drag over the text you want. Press **Esc** (or just click without dragging) to cancel.
 2. The **session window** opens with the text as Markdown. Choose a **Format** for this capture (Auto, Text or Code) and fix anything OCR got wrong.
 3. Keep capturing: each capture is added to the list on the left. Click one to edit it; **Delete Capture** removes it.
 4. When you're done:
@@ -64,7 +64,14 @@ If a capture comes out as only your wallpaper or a blank area, the permission is
    - **Copy All** copies the same Markdown to the clipboard instead.
    - **Discard Session** throws the session away.
 
-Closing the session window only hides it; menu bar → **Show Session** brings it back. **Quit Screen Scribe** in the menu warns you if the session hasn't been saved or copied.
+**The toolbar** floats over every app, including full-screen ones:
+- **⠿** drag it anywhere (by the dots or any empty part); it remembers the spot.
+- **Capture** starts a capture. The toolbar hides while you select and fades back afterwards.
+- **Session** (with the number of captures) opens the session window.
+- **Status:** *Ready*, *Reading…* while text is being recognised, *Captured* for a moment when it's done, or *OCR failed* (open the session to see which capture).
+- **✕** hides the toolbar; menu bar → **Show Panel** brings it back.
+
+Closing the session window only hides it; the toolbar's **Session** button or menu bar → **Show Session** brings it back. **Quit Screen Scribe** in the menu warns you if the session hasn't been saved or copied.
 
 Tips:
 - For code, pick **Code**: it keeps the exact lines and indentation.
@@ -85,7 +92,7 @@ Tips:
 1. Quit Screen Scribe and drag it from Applications to the Trash.
 2. Optionally, remove it from **System Settings → Privacy & Security → Screen Recording** (select it and click **−**).
 
-Screen Scribe stores nothing else on your Mac apart from the `.md` files you saved.
+Apart from the `.md` files you saved, Screen Scribe keeps only one small preferences file with the toolbar's position (`~/Library/Preferences/dev.screenscribe.Screen Scribe.plist`). To remove it too: `defaults delete "dev.screenscribe.Screen Scribe"`.
 
 ## Other platforms
 
@@ -148,9 +155,11 @@ The version comes from `pyproject.toml`; keep `--macos-app-version` in `packagin
 
 ```text
 src/screen_scribe/
-  app.py        menu-bar app, floating panel, capture flow
+  app.py        the app's logic: capture flow, OCR results, toolbar status
   overlay.py    the drag-to-select overlay
   macos.py      AppKit tweaks (Spaces, window levels, menu-bar-only app)
+  toolbar.py    the floating toolbar (drawing and dragging)
+  icons.py      the bracket-and-lines glyph: app icon, menu-bar icon, toolbar
   tray.py       menu-bar icon and menu
   ocr.py        OCR engines (Apple Vision, Tesseract) and layout from line boxes
   workers.py    OCR on a background thread
