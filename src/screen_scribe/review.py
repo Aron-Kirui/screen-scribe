@@ -64,6 +64,7 @@ class SessionWindow(QWidget):
     """
 
     session_ended = Signal()  # saved or discarded: the next capture starts a new session
+    captures_changed = Signal()  # a capture was deleted (the toolbar badge updates)
 
     def __init__(self) -> None:
         super().__init__()
@@ -337,6 +338,7 @@ class SessionWindow(QWidget):
         if self.capture_list.count() == 0:
             self.load_capture(None)
         self.update_buttons()
+        self.captures_changed.emit()
 
     # Whole session
 
