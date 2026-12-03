@@ -30,6 +30,7 @@ if sys.platform == "darwin":
 
     PANEL_LEVEL = NSFloatingWindowLevel  # above normal windows
     OVERLAY_LEVEL = NSStatusWindowLevel  # above the panel and the menu bar
+    NONACTIVATING_PANEL = 1 << 7  # NSWindowStyleMaskNonactivatingPanel
 else:  # other platforms: no-op
     PANEL_LEVEL = OVERLAY_LEVEL = 0
 
@@ -68,6 +69,22 @@ def show_on_active_space(widget: QWidget, level: int = PANEL_LEVEL) -> None:
         | NSWindowCollectionBehaviorFullScreenAuxiliary
     )
     window.setLevel_(level)
+
+
+def take_keyboard_focus(widget: QWidget) -> None:
+    """Send key presses (e.g. Esc) to `widget` straight away. Call after show().
+
+    Keys go to the "key window" of the active app. Since macOS 14, activating
+    an app is only a request; from the menu-bar menu, macOS can keep the
+    browser active, so the overlay never got Esc. A *non-activating panel*
+    can become the key window while another app stays active (how Spotlight
+    and screenshot tools take keystrokes).
+    """
+    if sys.platform != "darwin" or QGuiApplication.platformName() != "cocoa":
+        return
+    window = objc.objc_object(c_void_p=int(widget.winId())).window()
+    window.setStyleMask_(window.styleMask() | NONACTIVATING_PANEL)
+    window.makeKeyAndOrderFront_(None)
 
 
 def make_accessory_app() -> None:

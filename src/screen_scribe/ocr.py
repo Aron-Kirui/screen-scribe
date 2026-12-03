@@ -247,8 +247,10 @@ def lines_to_text(lines: list[Line], keep_blank_lines: bool = False) -> str:
     left_edge = min(row.x for row in rows)
 
     gaps = [b.y - (a.y + a.height) for a, b in zip(rows, rows[1:])]
-    positive = [gap for gap in gaps if gap > 0]
-    normal_gap = statistics.median(positive) if positive else 0.0
+    # Normal line spacing: only gaps smaller than a line can be "no blank
+    # line". With few rows, big gaps would otherwise drag the median up.
+    normal = [gap for gap in gaps if 0 < gap < line_height]
+    normal_gap = statistics.median(normal) if normal else 0.0
     pitch = line_height + normal_gap  # distance from one line to the next
 
     out: list[str] = []

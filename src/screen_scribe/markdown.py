@@ -275,6 +275,8 @@ def _merge_blocks(blocks: list[Block]) -> list[Block]:
 
     - consecutive code blocks → one fence (blank line kept between them)
     - a paragraph that doesn't end a sentence + one starting lowercase → one
+      (a heading is never merged: "Setup" + "brew install …" is a real
+      heading followed by a command)
     """
     merged: list[Block] = []
     for block in blocks:

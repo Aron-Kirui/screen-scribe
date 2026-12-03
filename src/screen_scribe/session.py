@@ -12,6 +12,7 @@ when the session ends (saved, discarded, or the app quits), when a capture
 is deleted, and, for leftovers after a crash, at the next start.
 """
 
+
 import os
 import tempfile
 from dataclasses import dataclass, field

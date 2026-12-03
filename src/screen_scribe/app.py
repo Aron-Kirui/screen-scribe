@@ -14,7 +14,12 @@ from PySide6.QtWidgets import (
 )
 
 from screen_scribe import ocr
-from screen_scribe.macos import activate_app, make_accessory_app, show_on_every_space
+from screen_scribe.macos import (
+    activate_app,
+    make_accessory_app,
+    show_on_every_space,
+    take_keyboard_focus,
+)
 from screen_scribe.overlay import RegionSelector
 from screen_scribe.review import SessionWindow
 from screen_scribe.session import TEMP_ROOT, Capture, Session, remove_leftovers
@@ -146,6 +151,7 @@ class MainWindow(QWidget):
         self.overlay.show()
         self.overlay.raise_()
         self.overlay.activateWindow()
+        take_keyboard_focus(self.overlay)  # Esc works even if macOS doesn't activate us
 
     def on_region_selected(self, rect: QRect) -> None:
         screen = self.overlay.screen()
