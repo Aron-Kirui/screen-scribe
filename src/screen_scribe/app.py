@@ -1,13 +1,13 @@
 import signal
 import sys
 from datetime import datetime
-from pathlib import Path
 
-from PySide6.QtCore import QRect, QStandardPaths, Qt, QTimer
+from PySide6.QtCore import QRect, Qt, QTimer
 from PySide6.QtGui import QCursor, QGuiApplication, QScreen
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -16,16 +16,14 @@ from PySide6.QtWidgets import (
 from screen_scribe import ocr
 from screen_scribe.macos import activate_app, make_accessory_app, show_on_every_space
 from screen_scribe.overlay import RegionSelector
-from screen_scribe.review import ReviewWindow
+from screen_scribe.review import SessionWindow
+from screen_scribe.session import TEMP_ROOT, Capture, Session, remove_leftovers
 from screen_scribe.tray import create_tray
 from screen_scribe.workers import OcrJob, OcrService
 
-# Absolute path: a .app launched from Finder has cwd "/", so a relative
-# "captures/" folder would not be writable there.
-CAPTURE_DIR = (
-    Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation))
-    / "Screen Scribe"
-)
+# Capture images are temporary (deleted when the session ends): per-user temp
+# folder, one owner-only subfolder per session. See session.py.
+CAPTURE_DIR = TEMP_ROOT
 # Give macOS time to remove the overlay from the screen before grabbing.
 GRAB_DELAY_MS = 150
 # Enlarge non-Retina captures before Tesseract OCR (text is too small at 1×).
@@ -53,6 +51,7 @@ class MainWindow(QWidget):
         # Restore the panel after a capture only if it was showing before
         # (a capture started from the menu-bar icon keeps it hidden).
         self.restore_panel = True
+        self.restore_session = False  # same for the session window
 
         self.status_label = QLabel("Ready")
         self.status_label.setWordWrap(True)
@@ -64,9 +63,14 @@ class MainWindow(QWidget):
 
         self.capture_button.clicked.connect(self.on_capture_clicked)
 
+        # The current session starts with its first capture; it ends when the
+        # session window saves or discards it.
+        self.session: Session | None = None
+        self.session_window = SessionWindow()
+        self.session_window.session_ended.connect(self.end_session)
+
         # OCR runs on its own thread (see workers.py); results come back as
         # signals delivered in this (main) thread.
-        self.reviews: list[ReviewWindow] = []  # open review windows
         self.ocr_service = OcrService(self)
         self.ocr_service.finished.connect(self.on_ocr_finished)
         self.ocr_service.failed.connect(self.on_ocr_failed)
@@ -83,6 +87,43 @@ class MainWindow(QWidget):
         self.raise_()
         self.activateWindow()
 
+    def show_session(self) -> None:
+        """Menu bar → Show Session (also works with no captures yet)."""
+        if self.overlay is not None and self.overlay.isVisible():
+            return
+        self.session_window.present()
+
+    def current_session(self) -> Session:
+        if self.session is None:
+            self.session = Session.start(CAPTURE_DIR)
+            self.session_window.set_session(self.session)
+        return self.session
+
+    def delete_session_files(self) -> None:
+        if self.session is not None:
+            self.session.delete_files()
+
+    def end_session(self) -> None:
+        self.session = None
+        self.session_window.set_session(None)
+        self.status_label.setText("Session ended. The next capture starts a new one.")
+
+    def confirm_quit(self) -> None:
+        """Menu bar → Quit: ask first if the session has unsaved work."""
+        if self.session is not None and self.session.has_unsaved_work:
+            activate_app()
+            answer = QMessageBox.question(
+                None,
+                "Quit Screen Scribe?",
+                "This session hasn't been saved or copied. Its captures and text "
+                "will be deleted.",
+                QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Discard:
+                return
+        QApplication.quit()
+
     def move_to_mouse_screen(self) -> None:
         """Put the panel near the top-right of the screen the mouse is on."""
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
@@ -94,6 +135,9 @@ class MainWindow(QWidget):
     def on_capture_clicked(self) -> None:
         self.restore_panel = self.isVisible()
         self.hide()
+        # The session window must not end up in the screenshot either.
+        self.restore_session = self.session_window.isVisible()
+        self.session_window.hide()
         # Keep a reference, otherwise Python garbage-collects the overlay.
         self.overlay = RegionSelector()
         self.overlay.region_selected.connect(self.on_region_selected)
@@ -125,8 +169,8 @@ class MainWindow(QWidget):
         local = rect.translated(-screen.geometry().topLeft())
         pixmap = screen.grabWindow(0, local.x(), local.y(), local.width(), local.height())
 
-        CAPTURE_DIR.mkdir(parents=True, exist_ok=True)
-        path = CAPTURE_DIR / f"capture-{datetime.now():%Y%m%d-%H%M%S}.png"
+        session = self.current_session()
+        path = session.new_image_path()
         size = pixmap.size()
         saved = pixmap.save(str(path))
         if saved:
@@ -135,14 +179,23 @@ class MainWindow(QWidget):
         else:
             print(f"Failed to save {path}")
             self.status_label.setText("Save failed")
-        if self.restore_panel:
-            self.show()
+        self.restore_windows()
         if saved:
             scale = 1.0 if screen.devicePixelRatio() >= 2 else OCR_SCALE_NON_RETINA
             # Hand the job to the OCR thread and return at once: the UI keeps
             # running (drag the panel, start another capture) while it works.
-            self.ocr_service.submit(path, scale)
+            job = self.ocr_service.submit(path, scale)
+            capture = Capture(job.job_id, path, datetime.now())
+            session.add(capture)
+            self.session_window.add_capture(capture)
             self.status_label.setText(f"{path.name}\nReading text…{self.queued_note()}")
+
+    def restore_windows(self) -> None:
+        """Bring back what was showing before the capture."""
+        if self.restore_panel:
+            self.show()
+        if self.restore_session:
+            self.session_window.show()
 
     def queued_note(self) -> str:
         waiting = self.ocr_service.pending - 1  # minus the one being read now
@@ -152,10 +205,15 @@ class MainWindow(QWidget):
     # so touching widgets here is safe.
 
     def on_ocr_finished(self, job: OcrJob, result: ocr.OcrResult) -> None:
-        # The text itself is shown only in the review window, never printed
+        # The text itself is shown only in the session window, never printed
         # or logged: captures may contain private content.
         print(f"OCR #{job.job_id} done ({job.path.name}, {result.engine}, {result.word_count} words)")
-        self.open_review(job.path, result)
+        capture = self.session.find(job.job_id) if self.session else None
+        if capture is None:
+            return  # deleted or discarded while it was being read
+        capture.result = result
+        capture.render()
+        self.show_result(capture)
         conf = (
             f" · {result.mean_confidence:.0f}% conf" if result.mean_confidence is not None else ""
         )
@@ -164,17 +222,26 @@ class MainWindow(QWidget):
             f"{conf} · {result.seconds:.1f}s{self.queued_note_after()}"
         )
 
-    def open_review(self, path: Path, result: ocr.OcrResult) -> None:
-        review = ReviewWindow(path, result)
-        # Keep a reference while it's open (Python would garbage-collect it);
-        # drop it when the window closes (WA_DeleteOnClose → destroyed).
-        self.reviews.append(review)
-        review.destroyed.connect(lambda: self.reviews.remove(review))
-        review.present()
+    def show_result(self, capture: Capture) -> None:
+        self.session_window.update_capture(capture)
+        mid_capture = (self.overlay is not None and self.overlay.isVisible()) or (
+            self.pending_rect is not None
+        )
+        if mid_capture:
+            # Don't pop up over the overlay or into the screenshot; show it
+            # when this capture is done.
+            self.restore_session = True
+            return
+        self.session_window.select_capture(capture)
+        self.session_window.present()
 
     def on_ocr_failed(self, job: OcrJob, message: str) -> None:
         print(f"OCR #{job.job_id} failed: {message}")
         self.status_label.setText(f"{job.path.name}\nOCR failed: {message}")
+        capture = self.session.find(job.job_id) if self.session else None
+        if capture is not None:
+            capture.error = message
+            self.show_result(capture)
 
     def queued_note_after(self) -> str:
         waiting = self.ocr_service.pending
@@ -183,8 +250,7 @@ class MainWindow(QWidget):
     def on_selection_cancelled(self) -> None:
         print("Selection cancelled")
         self.status_label.setText("Cancelled")
-        if self.restore_panel:
-            self.show()
+        self.restore_windows()
 
 
 def run() -> int:
@@ -194,10 +260,16 @@ def run() -> int:
     make_accessory_app()
     # Closing the panel keeps the app running; the menu-bar icon brings it back.
     app.setQuitOnLastWindowClosed(False)
+    # Images from a previous run that crashed or was force-quit.
+    removed = remove_leftovers(CAPTURE_DIR)
+    if removed:
+        print(f"Deleted {removed} leftover capture image(s) from a previous run")
     window = MainWindow()
     window.tray = create_tray(window)  # keep a reference
     # "Join" the OCR thread before Python tears objects down.
     app.aboutToQuit.connect(window.ocr_service.shutdown)
+    # Then delete the session's images (after the join: OCR may be reading one).
+    app.aboutToQuit.connect(window.delete_session_files)
     quit_on_terminal_signals(app)
     window.show()
     return app.exec()
