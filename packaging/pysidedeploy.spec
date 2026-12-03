@@ -101,7 +101,7 @@ macos.permissions =
 mode = standalone
 
 # specify any extra nuitka arguments
-extra_args = --quiet --noinclude-qt-translations --macos-app-name="Screen Scribe" --macos-signed-app-name=dev.screenscribe.app --macos-app-mode=ui-element
+extra_args = --quiet --noinclude-qt-translations --macos-app-name="Screen Scribe" --macos-signed-app-name=dev.screenscribe.app --macos-app-mode=ui-element --macos-app-version=0.1.0
 
 [buildozer]
 
