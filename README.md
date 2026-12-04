@@ -20,7 +20,7 @@ Several captures taken in a row are saved together as one `.md` file.
 
 ## Install
 
-1. **Download** `Screen-Scribe-0.1.0.dmg` from the link you were sent, or from this project's [Releases page](../../releases/latest).
+1. **[Download Screen Scribe](../../releases/latest/download/Screen-Scribe.dmg)** (or use the link you were sent). The file `Screen-Scribe.dmg` goes to your Downloads folder. Release notes and earlier versions are on the [Releases page](../../releases).
 2. **Open the `.dmg`** (double-click it in Downloads). In the window that appears, **drag Screen Scribe onto the Applications folder**.
 3. **Eject the disk image** (the ⏏ button next to "Screen Scribe" in Finder's sidebar). You can then delete the `.dmg`.
 
@@ -147,10 +147,10 @@ The app is built for the Mac you build on (Apple silicon here).
 
 ```bash
 sh packaging/build.sh
-sh packaging/make_dmg.sh      # → packaging/Screen-Scribe-<version>.dmg
+sh packaging/make_dmg.sh      # → packaging/Screen-Scribe.dmg
 ```
 
-The version comes from `pyproject.toml`; keep `--macos-app-version` in `packaging/pysidedeploy.spec` the same. Test the `.dmg` on your own Mac, push a version tag (`git tag -a v0.1.0 -m "…" && git push origin v0.1.0`), then publish a release for it with the `.dmg` attached. Either use GitHub's website (repository → **Releases** → **Draft a new release** → choose the tag → drag the `.dmg` in → **Publish release**), or the GitHub CLI: `gh release create v0.1.0 packaging/Screen-Scribe-0.1.0.dmg`.
+The version comes from `pyproject.toml`; keep `--macos-app-version` in `packaging/pysidedeploy.spec` the same. Test the `.dmg` on your own Mac, push a version tag (`git tag -a v0.1.0 -m "…" && git push origin v0.1.0`), then publish a release for it with the `.dmg` attached. Either use GitHub's website (repository → **Releases** → **Draft a new release** → choose the tag → drag the `.dmg` in → **Publish release**), or the GitHub CLI: `gh release create v0.1.0 packaging/Screen-Scribe.dmg`. Always attach it as `Screen-Scribe.dmg`: the README's download link depends on that exact name.
 
 ### Project layout
 
